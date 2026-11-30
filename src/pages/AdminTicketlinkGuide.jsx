@@ -116,6 +116,8 @@ function Workspace({ session, active, onSwitch, onLogout }) {
   const [archiveDate, setArchiveDate] = useState(localDate);
   const key = session.key;
   const { slug, name } = active;
+  const selectedArchive = archives.includes(replaceArchive)
+    ? replaceArchive : archives.length === 1 ? archives[0] : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -228,12 +230,11 @@ function Workspace({ session, active, onSwitch, onLogout }) {
   async function saveArchive(event) {
     event.preventDefault();
     const file = archivePicker.current.files[0];
-    if (!file || busy || !archiveDate) return;
+    if (!file || busy || !archiveDate || !selectedArchive || !editor.current.contains(selectedArchive)) return;
     if (!/\.zip$/i.test(file.name) || file.size < 22 || file.size > archiveLimit) {
       setError('请选择有效的 ZIP 文件，最大 250 MB。');
       return;
     }
-    const previous = archives.includes(replaceArchive) ? replaceArchive : null;
     setBusy('archive');
     setError('');
     try {
@@ -243,16 +244,11 @@ function Workspace({ session, active, onSwitch, onLogout }) {
       link.dataset.guideArchiveDate = archiveDate;
       link.className = 'tl-guide-attachment';
       link.textContent = `下载 ${filename}`;
-      if (previous) previous.replaceWith(link);
-      else {
-        const paragraph = document.createElement('p');
-        paragraph.append(link);
-        editor.current.append(paragraph);
-      }
+      selectedArchive.replaceWith(link);
       setReplaceArchive(link);
       archivePicker.current.value = '';
       change();
-      setNotice('ZIP 已加入草稿，可以预览。');
+      setNotice('草稿中的 ZIP 已替换，可以预览。');
     } catch (error) {
       setError(error.message);
     } finally {
@@ -357,11 +353,11 @@ function Workspace({ session, active, onSwitch, onLogout }) {
         onChange={(event) => { void insertImage(event.target.files[0]); event.target.value = ''; }} />
       {ready && <details className="tled-archives">
         <summary>压缩包管理</summary>
-        <form className="tled-tools" onSubmit={saveArchive}>
+        {archives.length ? <form className="tled-tools" onSubmit={saveArchive}>
           <label>安装包
-            <select value={archives.indexOf(replaceArchive)} disabled={!!busy}
+            <select value={archives.indexOf(selectedArchive)} disabled={!!busy}
               onChange={event => setReplaceArchive(archives[Number(event.target.value)] ?? null)}>
-              <option value={-1}>在教程末尾新增</option>
+              {archives.length > 1 && <option value={-1} disabled>选择要替换的安装包</option>}
               {archives.map((link, index) => <option value={index} key={index}>{link.textContent.trim()}</option>)}
             </select>
           </label>
@@ -372,8 +368,8 @@ function Workspace({ session, active, onSwitch, onLogout }) {
           <label>ZIP 文件
             <input ref={archivePicker} required type="file" accept=".zip,application/zip" disabled={!!busy} />
           </label>
-          <button type="submit" disabled={!!busy}>{archives.includes(replaceArchive) ? '上传并替换' : '上传并新增'}</button>
-        </form>
+          <button type="submit" disabled={!!busy || !selectedArchive}>上传并替换</button>
+        </form> : <p className="tled-feedback">这篇教程没有可替换的 ZIP 安装包。</p>}
       </details>}
       {!ready && !error && <p className="tled-feedback" role="status">正在读取草稿…</p>}
       <div ref={editor} className="tl-guide-content tled-document" contentEditable={ready && (!busy || busy === 'upload')}
