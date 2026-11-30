@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Bold, Eye, ImagePlus, Italic, Link2, List, ListOrdered, LockKeyhole, Redo2, Undo2 } from 'lucide-react';
 import {
-  draftImageIds, guideName, publishGuide, readDraftImage, readGuideDraft, readGuideIndex, readGuideSeed, renderGuide,
-  saveGuideDraft, serializeDraft, uploadGuideImage,
+  archiveLimit, draftImageIds, guideArchiveLinks, guideName, publishGuide, readDraftArchive, readDraftImage,
+  readGuideDraft, readGuideIndex, readGuideSeed, renderGuide, saveGuideDraft, serializeDraft,
+  uploadGuideArchive, uploadGuideImage,
 } from '../guideEditor';
 import { TicketlinkGuideLayout } from './TicketlinkGuide';
 import './admin-ticketlink-guide.css';
@@ -83,14 +84,23 @@ function EditorToolbar({ command, chooseImage, addLink, disabled }) {
 
 const actionMessages = {
   upload: '正在上传图片…',
+  archive: '正在上传并验证 ZIP…',
+  download: '正在准备 ZIP 下载…',
   save: '正在保存草稿…',
   preview: '正在准备预览…',
   publish: '正在发布…',
 };
 
+function localDate() {
+  const now = new Date();
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+}
+
 function Workspace({ session, active, onSwitch, onLogout }) {
   const editor = useRef(null);
   const picker = useRef(null);
+  const archivePicker = useRef(null);
   const selection = useRef(null);
   const imageUrls = useRef(new Map());
   const initial = useRef(active.draft.html ?? active.seed);
@@ -101,6 +111,9 @@ function Workspace({ session, active, onSwitch, onLogout }) {
   const [preview, setPreview] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [archives, setArchives] = useState([]);
+  const [replaceArchive, setReplaceArchive] = useState(null);
+  const [archiveDate, setArchiveDate] = useState(localDate);
   const key = session.key;
   const { slug, name } = active;
 
@@ -115,6 +128,7 @@ function Workspace({ session, active, onSwitch, onLogout }) {
       }));
       if (controller.signal.aborted) return;
       element.innerHTML = renderGuide(initial.current, id => urls.get(id)).html;
+      setArchives(guideArchiveLinks(element));
       setReady(true);
     }
     load().catch(() => {
@@ -154,6 +168,7 @@ function Workspace({ session, active, onSwitch, onLogout }) {
   }
 
   function change() {
+    setArchives(guideArchiveLinks(editor.current));
     setDirty(true);
     setNotice('');
     rememberSelection();
@@ -203,6 +218,55 @@ function Workspace({ session, active, onSwitch, onLogout }) {
       restoreSelection(range);
       if (document.execCommand('insertHTML', false, image.outerHTML)) change();
       else setError('图片已上传，请将光标放入正文后重新插入。');
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveArchive(event) {
+    event.preventDefault();
+    const file = archivePicker.current.files[0];
+    if (!file || busy || !archiveDate) return;
+    if (!/\.zip$/i.test(file.name) || file.size < 22 || file.size > archiveLimit) {
+      setError('请选择有效的 ZIP 文件，最大 250 MB。');
+      return;
+    }
+    const previous = archives.includes(replaceArchive) ? replaceArchive : null;
+    setBusy('archive');
+    setError('');
+    try {
+      const { id, filename } = await uploadGuideArchive(slug, key, file);
+      const link = document.createElement('a');
+      link.dataset.guideArchive = id;
+      link.dataset.guideArchiveDate = archiveDate;
+      link.className = 'tl-guide-attachment';
+      link.textContent = filename;
+      if (previous) previous.replaceWith(link);
+      else {
+        const paragraph = document.createElement('p');
+        paragraph.append(link);
+        editor.current.append(paragraph);
+      }
+      setReplaceArchive(link);
+      archivePicker.current.value = '';
+      change();
+      setNotice('ZIP 已加入草稿，可以预览。');
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function downloadArchive(id) {
+    if (busy) return;
+    setBusy('download');
+    setError('');
+    try {
+      const { url } = await readDraftArchive(slug, key, id);
+      window.location.assign(url);
     } catch (error) {
       setError(error.message);
     } finally {
@@ -284,12 +348,33 @@ function Workspace({ session, active, onSwitch, onLogout }) {
     </header>
     {(busy || notice) && <p className="tled-feedback" role="status">{actionMessages[busy] || notice}</p>}
     {error && <p className="tled-feedback tled-error" role="alert">{error}</p>}
-    {preview && <TicketlinkGuideLayout name={name} html={draft.html} imageUrl={id => imageUrls.current.get(id)} preview />}
+    {preview && <TicketlinkGuideLayout name={name} html={draft.html} imageUrl={id => imageUrls.current.get(id)}
+      archiveHref={() => '#'} onArchiveClick={downloadArchive} preview />}
     <section className="tled-sheet" hidden={preview} aria-label="教程编辑区">
       <EditorToolbar command={command} addLink={addLink}
         chooseImage={() => { rememberSelection(); picker.current.click(); }} disabled={!ready || !!busy} />
       <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择插入图片" hidden
         onChange={(event) => { void insertImage(event.target.files[0]); event.target.value = ''; }} />
+      {ready && <details className="tled-archives">
+        <summary>压缩包管理</summary>
+        <form className="tled-tools" onSubmit={saveArchive}>
+          <label>安装包
+            <select value={archives.indexOf(replaceArchive)} disabled={!!busy}
+              onChange={event => setReplaceArchive(archives[Number(event.target.value)] ?? null)}>
+              <option value={-1}>在教程末尾新增</option>
+              {archives.map((link, index) => <option value={index} key={index}>{link.textContent.trim()}</option>)}
+            </select>
+          </label>
+          <label>压缩包日期
+            <input required type="date" value={archiveDate} disabled={!!busy}
+              onChange={event => setArchiveDate(event.target.value)} />
+          </label>
+          <label>ZIP 文件
+            <input ref={archivePicker} required type="file" accept=".zip,application/zip" disabled={!!busy} />
+          </label>
+          <button type="submit" disabled={!!busy}>{archives.includes(replaceArchive) ? '上传并替换' : '上传并新增'}</button>
+        </form>
+      </details>}
       {!ready && !error && <p className="tled-feedback" role="status">正在读取草稿…</p>}
       <div ref={editor} className="tl-guide-content tled-document" contentEditable={ready && (!busy || busy === 'upload')}
         role="textbox" tabIndex={ready ? 0 : -1} aria-label="教程正文" aria-multiline="true"

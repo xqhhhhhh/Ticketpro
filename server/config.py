@@ -23,6 +23,10 @@ class Settings:
     origins: tuple = ()
     trusted_proxy: bool = False
     tutorials: str = TUTORIALS_PATH
+    r2_archive_endpoint: str = ''
+    r2_archive_bucket: str = ''
+    r2_archive_access_key_id: str = ''
+    r2_archive_secret_access_key: str = ''
 
     @classmethod
     def from_env(cls):
@@ -36,4 +40,8 @@ class Settings:
                    dashboard_key=os.getenv('TICKETPRO_DASHBOARD_KEY', ''), demo=os.getenv('TICKETPRO_DEMO') == '1',
                    origins=tuple(filter(None, os.getenv('TICKETPRO_ORIGINS', '').split(','))),
                    trusted_proxy=os.getenv('TICKETPRO_TRUST_LOOPBACK_PROXY') == '1',
-                   tutorials=os.getenv('TICKETPRO_TUTORIALS', TUTORIALS_PATH))
+                   tutorials=os.getenv('TICKETPRO_TUTORIALS', TUTORIALS_PATH),
+                   r2_archive_endpoint=os.getenv('TICKETPRO_R2_ARCHIVE_ENDPOINT', ''),
+                   r2_archive_bucket=os.getenv('TICKETPRO_R2_ARCHIVE_BUCKET', ''),
+                   r2_archive_access_key_id=os.getenv('TICKETPRO_R2_ARCHIVE_ACCESS_KEY_ID', ''),
+                   r2_archive_secret_access_key=os.getenv('TICKETPRO_R2_ARCHIVE_SECRET_ACCESS_KEY', ''))

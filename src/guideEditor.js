@@ -9,16 +9,14 @@ export const readGuideSeed = (slug) => seedImports[`./data/tutorials/${slug}.htm
 const base = `${(import.meta.env.VITE_COMMERCE_API || '').replace(/\/$/, '')}/commerce/api`;
 const guidePath = (slug) => `/admin/guides/${encodeURIComponent(slug)}`;
 export const publicImageUrl = (slug, id) => `${base}/help/${encodeURIComponent(slug)}/images/${encodeURIComponent(id)}`;
+export const publicArchiveUrl = (slug, id) => `${base}/help/${encodeURIComponent(slug)}/archives/${encodeURIComponent(id)}`;
+export const archiveLimit = 250 * 1024 * 1024;
+export const managedArchiveSelector = 'a[data-guide-archive]';
 const imageSelector = 'img[data-guide-image]';
 const videoSelector = 'video[data-guide-video]';
 const videoId = /^[a-f0-9]{64}$/;
 const videoOrigin = 'https://videos.nexuschat.top';
 const archiveUrl = /^https:\/\/videos\.nexuschat\.top\/downloads\/([a-f0-9]{64})\.zip$/;
-const latestResourceLabels = {
-  '在飞书查看最新安装包和售后群二维码': '网页上的压缩包和二维码可能已过期',
-  '在飞书查看最新安装包': '网页上的压缩包可能已过期',
-  '在飞书查看最新售后群二维码': '网页上的二维码可能已过期',
-};
 
 const errors = {
   unauthorized: '教程后台密码错误，请重试。',
@@ -30,6 +28,10 @@ const errors = {
   guide_missing_image: '无法读取图片，请重新插入。',
   guide_empty_document: '请填写教程正文后再保存。',
   guide_image_quota: '教程图片空间已满。',
+  guide_invalid_archive: '无法读取 ZIP，请检查文件后重新选择。',
+  guide_missing_archive: '找不到压缩包，请重新上传。',
+  guide_archives_unavailable: '压缩包存储暂时无法访问，请稍后重试。',
+  guide_archive_date_required: '请填写压缩包日期。',
 };
 
 async function request(path, { key, body, signal, image = false } = {}) {
@@ -61,6 +63,23 @@ export const publishGuide = (slug, key, revision) => request(guidePath(slug) + '
 export const uploadGuideImage = (slug, key, file) => request(guidePath(slug) + '/images', { key, body: file });
 export const readDraftImage = (slug, key, id, signal) =>
   request(`${guidePath(slug)}/images/${encodeURIComponent(id)}`, { key, signal, image: true });
+export const readDraftArchive = (slug, key, id) =>
+  request(`${guidePath(slug)}/archives/${encodeURIComponent(id)}`, { key });
+
+export async function uploadGuideArchive(slug, key, file) {
+  const path = `${guidePath(slug)}/archives`;
+  const { id, url, headers } = await request(path, { key, body: { filename: file.name, size: file.size } });
+  let response;
+  try {
+    response = await fetch(url, {
+      method: 'PUT', headers, body: file, credentials: 'omit', signal: AbortSignal.timeout(900000),
+    });
+  } catch {
+    throw new Error('ZIP 上传中断，请检查网络后重试。');
+  }
+  if (!response.ok) throw new Error('ZIP 上传失败，请重试。');
+  return request(`${path}/${id}/complete`, { key, body: {} });
+}
 
 function fragment(html) {
   const template = document.createElement('template');
@@ -84,23 +103,24 @@ function getSections(template) {
 }
 
 function annotateGuideResources(content) {
-  for (const link of content.querySelectorAll('a[href]')) {
-    const href = link.getAttribute('href');
-    const archive = href.match(archiveUrl);
-    if (archive && Object.hasOwn(archiveDates, archive[1])) {
-      const date = document.createElement('time');
-      date.dateTime = archiveDates[archive[1]];
-      date.textContent = date.dateTime;
-      link.after('（包内文件日期 ', date, '）');
-    }
-    const label = link.textContent.trim();
-    if (href.startsWith('https://my.feishu.cn/wiki/') && Object.hasOwn(latestResourceLabels, label)) {
-      link.before(`${latestResourceLabels[label]}，请优先使用飞书文档中的最新版。`, document.createElement('br'));
-    }
+  for (const link of content.querySelectorAll('a[href], ' + managedArchiveSelector)) {
+    const archive = (link.getAttribute('href') || '').match(archiveUrl);
+    const managedDate = link.dataset.guideArchive && link.dataset.guideArchiveDate;
+    const value = managedDate || (archive && archiveDates[archive[1]]);
+    if (!value) continue;
+    const date = document.createElement('time');
+    date.dateTime = value;
+    date.textContent = value;
+    link.after(managedDate ? '（压缩包日期 ' : '（包内文件日期 ', date, '）');
   }
 }
 
-export function renderGuide(html, imageUrl, { showResourceNotes = false } = {}) {
+export function guideArchiveLinks(container) {
+  return [...container.querySelectorAll('a')].filter(link =>
+    link.matches(managedArchiveSelector) || /\.zip(?:[?#]|$)/i.test(link.getAttribute('href') || ''));
+}
+
+export function renderGuide(html, imageUrl, { showArchiveDates = false, archiveHref } = {}) {
   const template = fragment(html);
   const sections = getSections(template);
   for (const image of template.content.querySelectorAll(imageSelector)) {
@@ -119,7 +139,12 @@ export function renderGuide(html, imageUrl, { showResourceNotes = false } = {}) 
     video.setAttribute('playsinline', '');
     video.src = `${videoOrigin}/${id}.mp4`;
   }
-  if (showResourceNotes) annotateGuideResources(template.content);
+  for (const link of template.content.querySelectorAll(managedArchiveSelector)) {
+    const href = archiveHref?.(link.dataset.guideArchive);
+    if (href) link.setAttribute('href', href);
+    else link.removeAttribute('href');
+  }
+  if (showArchiveDates) annotateGuideResources(template.content);
   return { html: template.innerHTML, sections };
 }
 
@@ -131,6 +156,7 @@ export function serializeDraft(html) {
   const template = fragment(html);
   getSections(template);
   for (const image of template.content.querySelectorAll(imageSelector)) image.removeAttribute('src');
+  for (const link of template.content.querySelectorAll(managedArchiveSelector)) link.removeAttribute('href');
   for (const video of template.content.querySelectorAll(videoSelector)) {
     for (const attribute of ['src', 'controls', 'preload', 'playsinline']) video.removeAttribute(attribute);
   }

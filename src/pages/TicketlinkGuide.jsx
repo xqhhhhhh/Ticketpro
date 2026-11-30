@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { guideName, guides, publicImageUrl, readGuideSeed, readPublishedGuide, renderGuide } from '../guideEditor';
+import { guideName, guides, managedArchiveSelector, publicArchiveUrl, publicImageUrl,
+  readGuideSeed, readPublishedGuide, renderGuide } from '../guideEditor';
 import './ticketlink-guide.css';
 
-export function TicketlinkGuideLayout({ name, html, imageUrl, preview = false }) {
+export function TicketlinkGuideLayout({ name, html, imageUrl, archiveHref, onArchiveClick, preview = false }) {
   const { hash, key: locationKey } = useLocation();
   const [directoryOpen, setDirectoryOpen] = useState(false);
-  const guide = useMemo(() => renderGuide(html, imageUrl, { showResourceNotes: true }), [html, imageUrl]);
+  const guide = useMemo(() => renderGuide(html, imageUrl, { showArchiveDates: true, archiveHref }),
+    [html, imageUrl, archiveHref]);
 
   useEffect(() => {
     if (!hash) return;
@@ -47,7 +49,12 @@ export function TicketlinkGuideLayout({ name, html, imageUrl, preview = false })
             ))}
           </div>
         </nav>}
-        <main className="tl-guide-content" dangerouslySetInnerHTML={{ __html: guide.html }} />
+        <main className="tl-guide-content" onClick={onArchiveClick && (event => {
+          const link = event.target.closest(managedArchiveSelector);
+          if (!link) return;
+          event.preventDefault();
+          onArchiveClick(link.dataset.guideArchive);
+        })} dangerouslySetInnerHTML={{ __html: guide.html }} />
       </div>
     </div>
   );
@@ -95,7 +102,8 @@ function PublishedGuide({ slug, name }) {
 
   if (failed) return <p className="tl-guide-loading" role="alert">暂时无法加载教程。<Link to="/help">返回教程目录</Link></p>;
   if (html === null) return <p className="tl-guide-loading" role="status">正在加载教程…</p>;
-  return <TicketlinkGuideLayout name={name} html={html} imageUrl={id => publicImageUrl(slug, id)} />;
+  return <TicketlinkGuideLayout name={name} html={html} imageUrl={id => publicImageUrl(slug, id)}
+    archiveHref={id => publicArchiveUrl(slug, id)} />;
 }
 
 export default function TicketlinkGuide() {

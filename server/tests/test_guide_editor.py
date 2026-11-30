@@ -121,3 +121,53 @@ def test_shared_editor_keeps_guides_separate_and_migrates_existing_ticketlink(tm
     new_client = TestClient(create_app(settings))
     assert new_client.get(melon).json()['html'] == '<p>Melon 教程</p>'
     assert new_client.get('/commerce/api/help/nonexistent').status_code == 404
+
+
+def test_archive_replacement_stays_private_until_publication(tmp_path, monkeypatch):
+    from server.guide_archives import GuideArchives
+
+    monkeypatch.setattr(GuideArchives, 'presign_upload', lambda self, key, size: 'https://storage.invalid/' + key)
+    monkeypatch.setattr(GuideArchives, 'verify', lambda self, key, size: None)
+    monkeypatch.setattr(GuideArchives, 'presign_download',
+                        lambda self, key, filename: 'https://storage.invalid/' + key)
+    settings = Settings(db=str(tmp_path / 'guide.sqlite3'), admin_key='test-guide-admin', tutorials='')
+    client = TestClient(create_app(settings))
+    admin = '/commerce/api/admin/guides/ticketlink'
+    other = '/commerce/api/admin/guides/yes24'
+    payload = {'filename': '安装包.zip', 'size': 100}
+    assert client.post(admin + '/archives', json=payload).status_code == 401
+    assert client.post(admin + '/archives', json={**payload, 'filename': '../x.zip'}, headers=AUTH).status_code == 422
+
+    def begin():
+        result = client.post(admin + '/archives', json=payload, headers=AUTH)
+        assert result.status_code == 200
+        assert result.json()['headers']['If-None-Match'] == '*'
+        return result.json()['id']
+
+    def save(archive, revision, archive_date, path=admin):
+        content = f'<a data-guide-archive="{archive}" data-guide-archive-date="{archive_date}">ZIP</a>'
+        return client.post(path + '/draft', json={'revision': revision, 'html': content}, headers=AUTH)
+
+    for index, archive_date in enumerate(('2026-11-29', '2026-11-30')):
+        archive = begin()
+        endpoint = admin + '/archives/' + archive
+        public = PUBLIC + '/archives/' + archive
+        assert save(archive, index, archive_date).status_code == 422
+        assert client.get(endpoint, headers=AUTH).status_code == 404
+        assert client.post(endpoint + '/complete', headers=AUTH).status_code == 200
+        assert client.post(endpoint + '/complete', headers=AUTH).status_code == 200
+        assert client.get(endpoint).status_code == 401
+        assert client.get(endpoint, headers=AUTH).status_code == 200
+        assert save(archive, index, '2026-02-31').status_code == 422
+        assert save(archive, 0, archive_date, path=other).status_code == 422
+        assert save(archive, index, archive_date).status_code == 200
+        assert client.get(public, follow_redirects=False).status_code == 404
+        if index:
+            assert client.get(previous, follow_redirects=False).status_code == 307
+            assert '2026-11-29' in client.get(PUBLIC).json()['html']
+        assert client.post(admin + '/publish', json={'revision': index + 1}, headers=AUTH).status_code == 200
+        assert client.get(public, follow_redirects=False).status_code == 307
+        assert archive_date in client.get(PUBLIC).json()['html']
+        if index:
+            assert client.get(previous, follow_redirects=False).status_code == 404
+        previous = public

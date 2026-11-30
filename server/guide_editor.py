@@ -1,5 +1,5 @@
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import scrypt, sha256
 from html.parser import HTMLParser
 from io import BytesIO
@@ -11,12 +11,14 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request, Response
+from fastapi.responses import RedirectResponse
 import nh3
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .store import ShopError
+from .guide_archives import ARCHIVE_LIMIT, ZIP_HEADERS, GuideArchives
 
 ADMIN_PATH = '/api/admin/ticketlink'
 DRAFT_LIMIT = 256 * 1024
@@ -38,6 +40,7 @@ HEADINGS = {'h2', 'h3', 'h4', 'h5'}
 MEDIA_ID = re.compile(r'[a-f0-9]{64}')
 HEADING_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,90}')
 STATIC_IMAGE = re.compile(r'/help/(?:ticketlink|guides)/images/[a-z0-9-]+\.(?:png|jpg|webp)')
+ARCHIVE_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 
 def allowed_attribute(tag, name, value):
@@ -53,8 +56,13 @@ def allowed_attribute(tag, name, value):
             return None
     if name == 'id':
         return value if HEADING_ID.fullmatch(value) else None
-    if name in {'data-guide-image', 'data-guide-video'}:
+    if name in {'data-guide-image', 'data-guide-video', 'data-guide-archive'}:
         return value if MEDIA_ID.fullmatch(value) else None
+    if name == 'data-guide-archive-date':
+        try:
+            return date.fromisoformat(value).isoformat() if ARCHIVE_DATE.fullmatch(value) else None
+        except ValueError:
+            return None
     return value
 
 
@@ -66,7 +74,7 @@ CLEANER = nh3.Cleaner(
     attributes={
         '*': {'style'},
         **{tag: {'id'} for tag in HEADINGS},
-        'a': {'href', 'target'},
+        'a': {'href', 'target', 'data-guide-archive', 'data-guide-archive-date'},
         'div': {'aria-hidden'},
         'p': {'aria-hidden'},
         'pre': {'aria-label'},
@@ -87,6 +95,8 @@ class GuideFragment(HTMLParser):
     def __init__(self, html):
         super().__init__()
         self.images = set()
+        self.archives = set()
+        self.archives_have_dates = True
         self.has_content = False
         self.feed(html)
         self.close()
@@ -100,6 +110,11 @@ class GuideFragment(HTMLParser):
                 self.has_content = True
         if tag == 'video' and dict(attrs).get('data-guide-video'):
             self.has_content = True
+        if tag == 'a':
+            link = dict(attrs)
+            if link.get('data-guide-archive'):
+                self.archives.add(link['data-guide-archive'])
+                self.archives_have_dates &= bool(link.get('data-guide-archive-date'))
 
     def handle_data(self, data):
         if data.strip():
@@ -113,6 +128,12 @@ class Revision(BaseModel):
 
 class Draft(Revision):
     html: str = Field(max_length=DRAFT_LIMIT)
+
+
+class ArchiveUpload(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    filename: str = Field(min_length=5, max_length=200)
+    size: int = Field(ge=22, le=ARCHIVE_LIMIT, strict=True)
 
 
 async def read_limited(request, limit):
@@ -192,6 +213,7 @@ def guide_authenticator(settings):
 
 def build_router(store, settings, catalog):
     authenticate = guide_authenticator(settings)
+    archives = GuideArchives(settings)
     router = APIRouter()
     guides = {item['id']: item['name'] for item in catalog}
     with store.connection(write=True) as db:
@@ -201,6 +223,10 @@ def build_router(store, settings, catalog):
         db.execute('''CREATE TABLE IF NOT EXISTS guide_images (
             slug TEXT NOT NULL REFERENCES guide_documents(slug), id TEXT NOT NULL,
             data BLOB NOT NULL, published INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(slug,id))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS guide_archives (
+            slug TEXT NOT NULL REFERENCES guide_documents(slug), id TEXT NOT NULL,
+            filename TEXT NOT NULL, size INTEGER NOT NULL, ready INTEGER NOT NULL DEFAULT 0,
+            published INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(slug,id))''')
         legacy_exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ticketlink_guide'").fetchone()
         if legacy_exists:
             migrated = db.execute('''INSERT OR IGNORE INTO guide_documents
@@ -231,6 +257,13 @@ def build_router(store, settings, catalog):
             available = {row['id'] for row in db.execute('SELECT id FROM guide_images WHERE slug=?', (slug,))}
             if not fragment.images <= available:
                 raise ShopError('guide_missing_image', 422)
+            if fragment.archives:
+                available = {row['id'] for row in db.execute(
+                    'SELECT id FROM guide_archives WHERE slug=? AND ready=1', (slug,))}
+                if not fragment.archives <= available:
+                    raise ShopError('guide_missing_archive', 422)
+                if not fragment.archives_have_dates:
+                    raise ShopError('guide_archive_date_required', 422)
             if current['html'] != html:
                 db.execute('UPDATE guide_documents SET draft_html=?, revision=revision+1 WHERE slug=?', (html, slug))
             return status(db, slug)
@@ -243,10 +276,13 @@ def build_router(store, settings, catalog):
             if current['html'] is None:
                 raise ShopError('guide_empty_document', 422)
             if current['published_revision'] != current['revision']:
-                images = GuideFragment(current['html']).images
+                fragment = GuideFragment(current['html'])
                 db.execute('UPDATE guide_images SET published=0 WHERE slug=? AND published=1', (slug,))
                 db.executemany('UPDATE guide_images SET published=1 WHERE slug=? AND id=?',
-                               ((slug, image_id) for image_id in images))
+                               ((slug, image_id) for image_id in fragment.images))
+                db.execute('UPDATE guide_archives SET published=0 WHERE slug=? AND published=1', (slug,))
+                db.executemany('UPDATE guide_archives SET published=1 WHERE slug=? AND id=? AND ready=1',
+                               ((slug, archive_id) for archive_id in fragment.archives))
                 db.execute('''UPDATE guide_documents
                     SET published_html=draft_html, published_revision=revision, published_at=? WHERE slug=?''',
                            (datetime.now(timezone.utc).isoformat(), slug))
@@ -275,6 +311,64 @@ def build_router(store, settings, catalog):
         if row is None:
             raise ShopError('guide_missing_image', 404)
         return Response(row['data'], media_type='image/webp')
+
+    def archive_record(slug, archive_id, published=False):
+        ensure_guide(slug)
+        if not MEDIA_ID.fullmatch(archive_id):
+            raise ShopError('guide_missing_archive', 404)
+        with store.connection() as db:
+            row = db.execute('''SELECT filename, size, ready FROM guide_archives
+                                WHERE slug=? AND id=? AND (published=1 OR ?)''',
+                             (slug, archive_id, not published)).fetchone()
+        if row is None:
+            raise ShopError('guide_missing_archive', 404)
+        return row
+
+    def archive_key(slug, archive_id):
+        return f'{slug}/{archive_id}.zip'
+
+    def create_archive(slug, payload):
+        filename = payload.filename.strip()
+        if len(filename) < 5 or not filename.lower().endswith('.zip') or re.search(r'[/\\\x00-\x1f\x7f]', filename):
+            raise ShopError('guide_invalid_archive', 422)
+        archive_id = secrets.token_hex(32)
+        url = archives.presign_upload(archive_key(slug, archive_id), payload.size)
+        with store.connection(write=True) as db:
+            db.execute('INSERT INTO guide_archives(slug,id,filename,size) VALUES(?,?,?,?)',
+                       (slug, archive_id, filename, payload.size))
+        return {'id': archive_id, 'url': url, 'headers': ZIP_HEADERS}
+
+    @router.post(GUIDE_ADMIN_PATH + '/{slug}/archives')
+    async def begin_archive_upload(slug: str, request: Request):
+        await run_in_threadpool(authenticate, request)
+        ensure_guide(slug)
+        payload = await read_document(request, ArchiveUpload, 2048)
+        return await run_in_threadpool(create_archive, slug, payload)
+
+    @router.post(GUIDE_ADMIN_PATH + '/{slug}/archives/{archive_id}/complete')
+    def complete_archive_upload(slug: str, archive_id: str, request: Request):
+        authenticate(request)
+        row = archive_record(slug, archive_id)
+        if not row['ready']:
+            archives.verify(archive_key(slug, archive_id), row['size'])
+            with store.connection(write=True) as db:
+                db.execute('UPDATE guide_archives SET ready=1 WHERE slug=? AND id=?', (slug, archive_id))
+        return {'id': archive_id, 'filename': row['filename']}
+
+    @router.get(GUIDE_ADMIN_PATH + '/{slug}/archives/{archive_id}')
+    def preview_archive(slug: str, archive_id: str, request: Request, response: Response):
+        authenticate(request)
+        row = archive_record(slug, archive_id)
+        if not row['ready']:
+            raise ShopError('guide_missing_archive', 404)
+        response.headers['Cache-Control'] = 'no-store'
+        return {'url': archives.presign_download(archive_key(slug, archive_id), row['filename'])}
+
+    @router.get('/api/help/{slug}/archives/{archive_id}')
+    def public_archive(slug: str, archive_id: str):
+        row = archive_record(slug, archive_id, published=True)
+        return RedirectResponse(archives.presign_download(archive_key(slug, archive_id), row['filename']),
+                                headers={'Cache-Control': 'no-store'})
 
     @router.get('/api/help/{slug}')
     def public_guide(slug: str):
