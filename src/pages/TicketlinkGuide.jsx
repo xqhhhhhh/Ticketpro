@@ -7,7 +7,7 @@ import './ticketlink-guide.css';
 export function TicketlinkGuideLayout({ name, html, imageUrl, preview = false }) {
   const { hash, key: locationKey } = useLocation();
   const [directoryOpen, setDirectoryOpen] = useState(false);
-  const guide = useMemo(() => renderGuide(html, imageUrl), [html, imageUrl]);
+  const guide = useMemo(() => renderGuide(html, imageUrl, { showResourceNotes: true }), [html, imageUrl]);
 
   useEffect(() => {
     if (!hash) return;

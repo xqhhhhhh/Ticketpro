@@ -1,4 +1,5 @@
 import guideNames from './data/tutorials/guide-index.json';
+import archiveDates from './data/tutorials/archive-dates.json';
 
 export const guides = Object.entries(guideNames).map(([slug, name]) => ({ slug, name }));
 export const guideName = (slug) => Object.hasOwn(guideNames, slug) ? guideNames[slug] : '';
@@ -12,6 +13,12 @@ const imageSelector = 'img[data-guide-image]';
 const videoSelector = 'video[data-guide-video]';
 const videoId = /^[a-f0-9]{64}$/;
 const videoOrigin = 'https://videos.nexuschat.top';
+const archiveUrl = /^https:\/\/videos\.nexuschat\.top\/downloads\/([a-f0-9]{64})\.zip$/;
+const latestResourceLabels = {
+  '在飞书查看最新安装包和售后群二维码': '网页上的压缩包和二维码可能已过期',
+  '在飞书查看最新安装包': '网页上的压缩包可能已过期',
+  '在飞书查看最新售后群二维码': '网页上的二维码可能已过期',
+};
 
 const errors = {
   unauthorized: '教程后台密码错误，请重试。',
@@ -76,7 +83,24 @@ function getSections(template) {
   });
 }
 
-export function renderGuide(html, imageUrl) {
+function annotateGuideResources(content) {
+  for (const link of content.querySelectorAll('a[href]')) {
+    const href = link.getAttribute('href');
+    const archive = href.match(archiveUrl);
+    if (archive && Object.hasOwn(archiveDates, archive[1])) {
+      const date = document.createElement('time');
+      date.dateTime = archiveDates[archive[1]];
+      date.textContent = date.dateTime;
+      link.after('（包内文件日期 ', date, '）');
+    }
+    const label = link.textContent.trim();
+    if (href.startsWith('https://my.feishu.cn/wiki/') && Object.hasOwn(latestResourceLabels, label)) {
+      link.before(`${latestResourceLabels[label]}，请优先使用飞书文档中的最新版。`, document.createElement('br'));
+    }
+  }
+}
+
+export function renderGuide(html, imageUrl, { showResourceNotes = false } = {}) {
   const template = fragment(html);
   const sections = getSections(template);
   for (const image of template.content.querySelectorAll(imageSelector)) {
@@ -95,6 +119,7 @@ export function renderGuide(html, imageUrl) {
     video.setAttribute('playsinline', '');
     video.src = `${videoOrigin}/${id}.mp4`;
   }
+  if (showResourceNotes) annotateGuideResources(template.content);
   return { html: template.innerHTML, sections };
 }
 
