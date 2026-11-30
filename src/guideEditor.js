@@ -17,6 +17,7 @@ const videoSelector = 'video[data-guide-video]';
 const videoId = /^[a-f0-9]{64}$/;
 const videoOrigin = 'https://videos.nexuschat.top';
 const archiveUrl = /^https:\/\/videos\.nexuschat\.top\/downloads\/([a-f0-9]{64})\.zip$/;
+const legacyTicketlinkArchive = `${videoOrigin}/downloads/d5cde0ade94392f1da0d887b50c7d5530029e28859fa8f6ddc790a6beef7db18.zip`;
 
 const errors = {
   unauthorized: '教程后台密码错误，请重试。',
@@ -122,6 +123,10 @@ export function guideArchiveLinks(container) {
 
 export function renderGuide(html, imageUrl, { showArchiveDates = false, archiveHref } = {}) {
   const template = fragment(html);
+  // Saved drafts from before package management can still contain the old fixed date.
+  const version = template.content.querySelector(`blockquote > p > a[href="${legacyTicketlinkArchive}"]`)
+    ?.parentElement.previousElementSibling;
+  if (version?.matches('p') && version.textContent.trim() === '版本：20261123') version.remove();
   const sections = getSections(template);
   for (const image of template.content.querySelectorAll(imageSelector)) {
     const src = imageUrl(image.dataset.guideImage);

@@ -242,7 +242,7 @@ function Workspace({ session, active, onSwitch, onLogout }) {
       link.dataset.guideArchive = id;
       link.dataset.guideArchiveDate = archiveDate;
       link.className = 'tl-guide-attachment';
-      link.textContent = filename;
+      link.textContent = `下载 ${filename}`;
       if (previous) previous.replaceWith(link);
       else {
         const paragraph = document.createElement('p');
