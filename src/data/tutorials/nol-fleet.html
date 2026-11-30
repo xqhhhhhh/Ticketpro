@@ -73,7 +73,7 @@
 <p>如果要使用新版界面，大家需要把语言改为中文，其他语言可能会导致锁座锁不住</p>
 <p>然后可以ctrl - 把页面缩小，这样页面里显示的座位会变多；如上图，尽量把具体座位都显示出来</p>
 <p><span style="background-color:rgb(187, 191, 196)">新版界面</span>自定义区域选择较为复杂，详见以下视频教程。</p>
-<a class="tl-guide-attachment" href="https://my.feishu.cn/wiki/WpltwxxnkiSgNfkRJEXcH9BlnKf#KwVRdoDlqoxfWIxER13cqWEenAc" target="_blank" rel="noopener noreferrer"><span><strong>录屏2026-02-21 16.38.25.mov</strong><small>249.05 MB · 在飞书播放</small></span></a>
+<figure><video data-guide-video="50afc5b3b537d3309e8a7ad1f143f41aa127264951fa607ffb4f1f48ea255bab" aria-label="录屏2026-02-21 16.38.25.mov"></video><figcaption>录屏2026-02-21 16.38.25.mov</figcaption></figure>
 <p class="tl-guide-space" aria-hidden="true"></p>
 <p class="tl-guide-space" aria-hidden="true"></p>
 <h4 id="OGKid8Yxio5qcKx8fYqcnAvungf"><span style="background-color:rgb(187, 191, 196)">旧版比赛比赛界面：</span></h4>
@@ -104,9 +104,9 @@
 <h4 id="Kqd9dKcCio1nGOxdIOwcylNxnmb">消息推送</h4>
 <h5 id="RHacdzRsio56ljxhO8zcj5FhnZf">钉钉消息接入：</h5>
 <p>钉钉消息只是进行消息提醒，对于插件功能没有任何影响，所以是否接入取决于你们自己</p>
-<a class="tl-guide-attachment" href="https://my.feishu.cn/wiki/WpltwxxnkiSgNfkRJEXcH9BlnKf#L5aidLnmJokurVxTykacaruQnVc" target="_blank" rel="noopener noreferrer"><span><strong>录屏2026-02-21 19.43.02.mov</strong><small>192.74 MB · 在飞书播放</small></span></a>
+<figure><video data-guide-video="44c7a8e2dca1edcf1fc315d76300b2355cc223a26936a79df6e8223d9fa95810" aria-label="录屏2026-02-21 19.43.02.mov"></video><figcaption>录屏2026-02-21 19.43.02.mov</figcaption></figure>
 <p>如果找不到内部群的webhook与加签，可以看以下视频：</p>
-<a class="tl-guide-attachment" href="https://my.feishu.cn/wiki/WpltwxxnkiSgNfkRJEXcH9BlnKf#J5z0dTnM8ozwvax9Bmxci3NPnOf" target="_blank" rel="noopener noreferrer"><span><strong>微信视频2026-03-07_225502_987.mp4</strong><small>2.61 MB · 在飞书播放</small></span></a>
+<figure><video data-guide-video="119892c2a146508d132b2ae5e95e7022594719a7605f4d581e07248bc38d3d62" aria-label="微信视频2026-03-07_225502_987.mp4"></video><figcaption>微信视频2026-03-07_225502_987.mp4</figcaption></figure>
 <p>接入之后可以找个有空位的场测试一下</p>
 <h5 id="KGoxd0TDGo1Uh9xxXHDc00uwnGg"><strong><span style="background-color:rgba(222, 224, 227, 0.8)">Telegram Bot</span></strong></h5>
 <blockquote><ul><li>Search <strong>BotFather</strong> in telegram</li></ul><img src="/help/guides/images/22da15154fd282f9c842c432.webp" alt="教程截图" width="628" height="142" style="width:366px" loading="lazy" decoding="async"><ul><li>Send ‘/start’ and ‘/newbot’ and choose the name of the bot.And it will give you a 'Use this token to access the HTTP API:[你的凭据]' like this one. It is <strong>Telegram Bot Token</strong></li><li>In order to activate the bot , you need to<span style="background-color:rgb(255, 165, 61)"> send a message  to your bot （not the BotFather）</span>after you get the Token.</li><li>To get Telegram Chat ID,you should search in you browser 'https://api.telegram.org/bot&lt;your Token&gt;/getUpdates' replace the '&lt;your Token&gt;' by you Telegram Bot Token. And the <span style="background-color:rgb(251, 191, 188)">id （not update_id） </span>below is just the <strong>Telegram Chat ID</strong></li><li>To verify the configuration is correct, you can find an available seat and see whether the telegram bot send message to you </li></ul><p>常见问题：</p><p><strong>1.BotFather会让你命名机器人，随便命名就可以； Telegram Bot Token是从BotFather处获取的，类似于[你的凭据]（这个是我的值，你们的是你们自己显示的）</strong></p><p>2.创建好你的Bot之后，<strong><span style="background-color:rgb(255, 165, 61)">你需要发消息给这个Bot，而不是BotFather</span></strong>，从而激活你的Bot</p><p>3.下一步获取<strong>Telegram Chat ID，这个不是BotFather发给你的，是要去网页端，在网址里面输入才能够获取，如下图所示，如果你输入正确的话，会显示ok：true，否则为false</strong></p><p>4.只显示了ok：true，result：[] ；那就说明你的网址输入没问题，但你的bot还没成功激活，你需要给你的bot随便发几条消息激活一下它；然后就可以获取如下图所示的返回结果了；其中我们要的<strong>Telegram Chat ID是下方显示的id，即8397571358这个值（这个是我的值，你们的是你们自己网页显示的），而不是update_id</strong></p></blockquote>
