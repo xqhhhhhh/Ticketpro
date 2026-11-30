@@ -138,6 +138,26 @@
 
 .tl-guide-content pre code { padding: 0; }
 
+.tl-guide-content figure:has(video[data-guide-video]) {
+  margin: 16px 0 24px;
+  max-width: 720px;
+}
+
+.tl-guide-content video[data-guide-video] {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 70vh;
+  background: #15171b;
+  border-radius: 8px;
+}
+
+.tl-guide-content figure:has(video[data-guide-video]) figcaption {
+  margin-top: 6px;
+  color: var(--guide-muted);
+  font-size: 13px;
+}
+
 .tl-guide .tl-guide-attachment {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

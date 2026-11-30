@@ -35,7 +35,7 @@ def guide_write_limit(path):
 
 
 HEADINGS = {'h2', 'h3', 'h4', 'h5'}
-IMAGE_ID = re.compile(r'[a-f0-9]{64}')
+MEDIA_ID = re.compile(r'[a-f0-9]{64}')
 HEADING_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,90}')
 STATIC_IMAGE = re.compile(r'/help/(?:ticketlink|guides)/images/[a-z0-9-]+\.(?:png|jpg|webp)')
 
@@ -53,15 +53,16 @@ def allowed_attribute(tag, name, value):
             return None
     if name == 'id':
         return value if HEADING_ID.fullmatch(value) else None
-    if name == 'data-guide-image':
-        return value if IMAGE_ID.fullmatch(value) else None
+    if name in {'data-guide-image', 'data-guide-video'}:
+        return value if MEDIA_ID.fullmatch(value) else None
     return value
 
 
 CLEANER = nh3.Cleaner(
     tags=HEADINGS | {'p', 'div', 'span', 'b', 'strong', 'em', 'i', 'u', 's', 'strike', 'a',
-                     'ul', 'ol', 'li', 'img', 'hr', 'br', 'pre', 'code', 'small', 'blockquote', 'font'},
-    clean_content_tags={'script', 'style', 'iframe', 'svg', 'math', 'template'},
+                     'ul', 'ol', 'li', 'img', 'hr', 'br', 'pre', 'code', 'small', 'blockquote', 'font',
+                     'figure', 'figcaption', 'video'},
+    clean_content_tags={'script', 'style', 'iframe', 'svg', 'math', 'template', 'audio', 'source', 'track'},
     attributes={
         '*': {'style'},
         **{tag: {'id'} for tag in HEADINGS},
@@ -71,6 +72,7 @@ CLEANER = nh3.Cleaner(
         'pre': {'aria-label'},
         'ol': {'start'},
         'img': {'src', 'alt', 'width', 'height', 'loading', 'decoding', 'data-guide-image'},
+        'video': {'data-guide-video', 'aria-label'},
         'font': {'color'},
     },
     allowed_classes={'a': {'tl-guide-attachment'}, 'div': {'tl-guide-grid'}, 'p': {'tl-guide-space'}},
@@ -96,6 +98,8 @@ class GuideFragment(HTMLParser):
                 self.images.add(image['data-guide-image'])
             if image.get('src') or image.get('data-guide-image'):
                 self.has_content = True
+        if tag == 'video' and dict(attrs).get('data-guide-video'):
+            self.has_content = True
 
     def handle_data(self, data):
         if data.strip():
@@ -263,7 +267,7 @@ def build_router(store, settings, catalog):
 
     def image_response(slug, image_id, private=False):
         ensure_guide(slug)
-        if not IMAGE_ID.fullmatch(image_id):
+        if not MEDIA_ID.fullmatch(image_id):
             raise ShopError('guide_missing_image', 404)
         with store.connection() as db:
             row = db.execute('SELECT data FROM guide_images WHERE slug=? AND id=? AND (published=1 OR ?)',

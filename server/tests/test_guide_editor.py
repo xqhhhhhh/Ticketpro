@@ -5,10 +5,27 @@ from PIL import Image
 
 from server.app import create_app
 from server.config import Settings
+from server.guide_editor import CLEANER, GuideFragment
 
 PUBLIC = '/commerce/api/help/ticketlink'
 ADMIN = '/commerce/api/admin/ticketlink'
 AUTH = {'Authorization': 'Bearer test-guide-admin'}
+
+
+def test_guide_video_preserves_the_media_id_without_external_sources():
+    video_id = 'a' * 64
+    clean = CLEANER.clean(
+        f'<figure><video data-guide-video="{video_id}" aria-label="安装演示" autoplay'
+        ' src="https://example.com/video.mp4"><source src="https://example.com/other.mp4">'
+        '</video><figcaption>安装演示</figcaption></figure>'
+    )
+    assert clean == (
+        f'<figure><video data-guide-video="{video_id}" aria-label="安装演示"></video>'
+        '<figcaption>安装演示</figcaption></figure>'
+    )
+    assert GuideFragment(f'<video data-guide-video="{video_id}"></video>').has_content
+    invalid = CLEANER.clean('<video data-guide-video="../video"></video>')
+    assert not GuideFragment(invalid).has_content
 
 
 def test_ticketlink_draft_image_and_publication_lifecycle(tmp_path):

@@ -9,6 +9,9 @@ const base = `${(import.meta.env.VITE_COMMERCE_API || '').replace(/\/$/, '')}/co
 const guidePath = (slug) => `/admin/guides/${encodeURIComponent(slug)}`;
 export const publicImageUrl = (slug, id) => `${base}/help/${encodeURIComponent(slug)}/images/${encodeURIComponent(id)}`;
 const imageSelector = 'img[data-guide-image]';
+const videoSelector = 'video[data-guide-video]';
+const videoId = /^[a-f0-9]{64}$/;
+const videoOrigin = 'https://videos.nexuschat.top';
 
 const errors = {
   unauthorized: '教程后台密码错误，请重试。',
@@ -81,6 +84,17 @@ export function renderGuide(html, imageUrl) {
     if (src) image.src = src;
     else image.removeAttribute('src');
   }
+  for (const video of template.content.querySelectorAll(videoSelector)) {
+    const id = video.dataset.guideVideo;
+    if (!videoId.test(id)) {
+      video.remove();
+      continue;
+    }
+    video.controls = true;
+    video.preload = 'none';
+    video.setAttribute('playsinline', '');
+    video.src = `${videoOrigin}/${id}.mp4`;
+  }
   return { html: template.innerHTML, sections };
 }
 
@@ -92,5 +106,8 @@ export function serializeDraft(html) {
   const template = fragment(html);
   getSections(template);
   for (const image of template.content.querySelectorAll(imageSelector)) image.removeAttribute('src');
+  for (const video of template.content.querySelectorAll(videoSelector)) {
+    for (const attribute of ['src', 'controls', 'preload', 'playsinline']) video.removeAttribute(attribute);
+  }
   return template.innerHTML;
 }
