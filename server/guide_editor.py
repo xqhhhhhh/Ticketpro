@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .store import ShopError
-from .guide_archives import ARCHIVE_LIMIT, ZIP_HEADERS, GuideArchives
+from .guide_archives import ARCHIVE_LIMIT, ZIP_HEADERS, GuideArchives, archive_key, retire_archives
 
 ADMIN_PATH = '/api/admin/ticketlink'
 DRAFT_LIMIT = 256 * 1024
@@ -227,6 +227,8 @@ def build_router(store, settings, catalog):
             slug TEXT NOT NULL REFERENCES guide_documents(slug), id TEXT NOT NULL,
             filename TEXT NOT NULL, size INTEGER NOT NULL, ready INTEGER NOT NULL DEFAULT 0,
             published INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(slug,id))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS guide_archive_deletions (
+            slug TEXT NOT NULL, id TEXT NOT NULL, delete_after INTEGER NOT NULL, PRIMARY KEY(slug,id))''')
         legacy_exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ticketlink_guide'").fetchone()
         if legacy_exists:
             migrated = db.execute('''INSERT OR IGNORE INTO guide_documents
@@ -280,7 +282,9 @@ def build_router(store, settings, catalog):
                 db.execute('UPDATE guide_images SET published=0 WHERE slug=? AND published=1', (slug,))
                 db.executemany('UPDATE guide_images SET published=1 WHERE slug=? AND id=?',
                                ((slug, image_id) for image_id in fragment.images))
-                db.execute('UPDATE guide_archives SET published=0 WHERE slug=? AND published=1', (slug,))
+                previous = {row['id'] for row in db.execute(
+                    'SELECT id FROM guide_archives WHERE slug=? AND published=1', (slug,))}
+                retire_archives(db, slug, previous - fragment.archives)
                 db.executemany('UPDATE guide_archives SET published=1 WHERE slug=? AND id=? AND ready=1',
                                ((slug, archive_id) for archive_id in fragment.archives))
                 db.execute('''UPDATE guide_documents
@@ -323,9 +327,6 @@ def build_router(store, settings, catalog):
         if row is None:
             raise ShopError('guide_missing_archive', 404)
         return row
-
-    def archive_key(slug, archive_id):
-        return f'{slug}/{archive_id}.zip'
 
     def create_archive(slug, payload):
         filename = payload.filename.strip()

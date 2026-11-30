@@ -124,13 +124,17 @@ def test_shared_editor_keeps_guides_separate_and_migrates_existing_ticketlink(tm
 
 
 def test_archive_replacement_stays_private_until_publication(tmp_path, monkeypatch):
-    from server.guide_archives import GuideArchives
+    from server.guide_archives import RETIRE_GRACE, GuideArchives, clean_retired_archives
+    from server.store import ShopError, Store
 
+    clock = 1000
+    monkeypatch.setattr('server.guide_archives.time', lambda: clock)
     monkeypatch.setattr(GuideArchives, 'presign_upload', lambda self, key, size: 'https://storage.invalid/' + key)
     monkeypatch.setattr(GuideArchives, 'verify', lambda self, key, size: None)
     monkeypatch.setattr(GuideArchives, 'presign_download',
                         lambda self, key, filename: 'https://storage.invalid/' + key)
     settings = Settings(db=str(tmp_path / 'guide.sqlite3'), admin_key='test-guide-admin', tutorials='')
+    store = Store(settings.db)
     client = TestClient(create_app(settings))
     admin = '/commerce/api/admin/guides/ticketlink'
     other = '/commerce/api/admin/guides/yes24'
@@ -144,10 +148,13 @@ def test_archive_replacement_stays_private_until_publication(tmp_path, monkeypat
         assert result.json()['headers']['If-None-Match'] == '*'
         return result.json()['id']
 
-    def save(archive, revision, archive_date, path=admin):
+    def save(archive, revision, archive_date, path=admin, extra=''):
         content = f'<a data-guide-archive="{archive}" data-guide-archive-date="{archive_date}">ZIP</a>'
-        return client.post(path + '/draft', json={'revision': revision, 'html': content}, headers=AUTH)
+        return client.post(path + '/draft', json={'revision': revision, 'html': content + extra}, headers=AUTH)
 
+    retained = begin()
+    assert client.post(f'{admin}/archives/{retained}/complete', headers=AUTH).status_code == 200
+    retained_link = f'<a data-guide-archive="{retained}" data-guide-archive-date="2026-11-20">Second ZIP</a>'
     for index, archive_date in enumerate(('2026-11-29', '2026-11-30')):
         archive = begin()
         endpoint = admin + '/archives/' + archive
@@ -160,7 +167,7 @@ def test_archive_replacement_stays_private_until_publication(tmp_path, monkeypat
         assert client.get(endpoint, headers=AUTH).status_code == 200
         assert save(archive, index, '2026-02-31').status_code == 422
         assert save(archive, 0, archive_date, path=other).status_code == 422
-        assert save(archive, index, archive_date).status_code == 200
+        assert save(archive, index, archive_date, extra=retained_link).status_code == 200
         assert client.get(public, follow_redirects=False).status_code == 404
         if index:
             assert client.get(previous, follow_redirects=False).status_code == 307
@@ -170,4 +177,25 @@ def test_archive_replacement_stays_private_until_publication(tmp_path, monkeypat
         assert archive_date in client.get(PUBLIC).json()['html']
         if index:
             assert client.get(previous, follow_redirects=False).status_code == 404
+            assert save(previous.rsplit('/', 1)[-1], index + 1, archive_date).status_code == 422
+        else:
+            retired = archive
         previous = public
+
+    calls = []
+
+    def delete(_storage, key):
+        calls.append(key)
+        if len(calls) == 1:
+            raise ShopError('temporary_error', 503)
+
+    monkeypatch.setattr(GuideArchives, 'delete', delete)
+    storage = GuideArchives(settings)
+    assert clean_retired_archives(store, storage) == {'deleted': 0, 'failed': 0}
+    clock += RETIRE_GRACE
+    assert clean_retired_archives(store, storage) == {'deleted': 0, 'failed': 1}
+    assert clean_retired_archives(store, storage) == {'deleted': 1, 'failed': 0}
+    assert clean_retired_archives(store, storage) == {'deleted': 0, 'failed': 0}
+    assert calls == [f'ticketlink/{retired}.zip'] * 2
+    assert client.get(f'{PUBLIC}/archives/{retained}', follow_redirects=False).status_code == 307
+    assert client.get(previous, follow_redirects=False).status_code == 307

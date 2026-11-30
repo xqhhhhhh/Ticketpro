@@ -24,6 +24,7 @@ def main():
     check.add_argument('--online', action='store_true')
     backup = commands.add_parser('backup', help='备份订单数据库与完整交付配置')
     backup.add_argument('--directory', default=os.getenv('TICKETPRO_BACKUP_DIR', 'server/backups'))
+    commands.add_parser('clean-guide-archives', help='清理已被替换的教程压缩包')
     imp = commands.add_parser('import-stock')
     for name in ['product', 'project', 'days', 'batch', 'file']:
         imp.add_argument('--' + name, required=True, type=int if name == 'days' else str)
@@ -42,6 +43,16 @@ def main():
         print(json.dumps(backup_shop(settings, args.directory), ensure_ascii=False, indent=2))
         return 0
     store = Store(settings.db, demo=settings.demo)
+    if args.command == 'clean-guide-archives':
+        from .guide_archives import GuideArchives, clean_retired_archives
+
+        storage = GuideArchives(settings)
+        if storage.client is None:
+            return 0
+        result = clean_retired_archives(store, storage)
+        if result['deleted'] or result['failed']:
+            print(json.dumps(result))
+        return 1 if result['failed'] else 0
     if args.command == 'summary':
         print(json.dumps(store.summary(), ensure_ascii=False, indent=2))
     elif args.command == 'demo-seed':

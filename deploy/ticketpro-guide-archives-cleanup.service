@@ -1,0 +1,20 @@
+[Unit]
+Description=Remove replaced TicketPro tutorial ZIP files from R2
+After=network-online.target ticketpro.service
+
+[Service]
+Type=oneshot
+User=ticketpro
+Group=ticketpro-web
+WorkingDirectory=/opt/ticketpro
+EnvironmentFile=/etc/ticketpro.env
+EnvironmentFile=-/etc/ticketpro-guide-archives.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/ticketpro/.venv/bin/python -m server.cli clean-guide-archives
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ticketpro
+TimeoutStartSec=10min
+UMask=0077
