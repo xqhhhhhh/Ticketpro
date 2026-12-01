@@ -92,7 +92,7 @@ export default function OrderPage() {
             <h2>你的专属激活码</h2>
             <div className="delivered-code"><code>{current.delivery.code}</code><CopyButton value={current.delivery.code}>复制激活码</CopyButton></div>
             <p className="commerce-muted">{current.delivery.binding_mode === 'machine' ? '此码需要绑定设备，请在准备使用的电脑上激活。' : '此码无需绑定设备。'}有效期和使用方式请以商品教程为准。</p>
-            <div className="delivery-links"><a href={current.delivery.tutorial_url} target="_blank" rel="noopener noreferrer"><BookOpen size={21} /><span><strong>安装与使用教程</strong><small>打开飞书教程，按步骤安装和激活</small></span><ArrowUpRight size={18} /></a></div>
+            <div className="delivery-links"><a href={current.delivery.tutorial_url} target="_blank" rel="noopener noreferrer"><BookOpen size={21} /><span><strong>安装与使用教程</strong><small>打开线上教程，按步骤安装和激活</small></span><ArrowUpRight size={18} /></a></div>
           </> : <>
             {payment?.payurl || payment?.img || payment?.qrcode || payment?.demo ? <>
             <h2>支付宝扫码付款</h2>
