@@ -3,6 +3,9 @@ import archiveDates from './data/tutorials/archive-dates.json';
 
 export const guides = Object.entries(guideNames).map(([slug, name]) => ({ slug, name }));
 export const guideName = (slug) => Object.hasOwn(guideNames, slug) ? guideNames[slug] : '';
+const publicGuideOrigin = 'https://shop.nexuschat.top';
+const legacyGuideOrigin = 'https://ticket-pro-website.vercel.app';
+export const publicGuideUrl = (slug) => `${publicGuideOrigin}/help${slug ? '/' + encodeURIComponent(slug) : ''}`;
 const seedImports = import.meta.glob('./data/tutorials/*.html', { query: '?raw', import: 'default' });
 export const readGuideSeed = (slug) => seedImports[`./data/tutorials/${slug}.html`]?.();
 
@@ -123,6 +126,10 @@ export function guideArchiveLinks(container) {
 
 export function renderGuide(html, imageUrl, { showArchiveDates = false, archiveHref } = {}) {
   const template = fragment(html);
+  for (const link of template.content.querySelectorAll(`a[href^="${legacyGuideOrigin}/help"]`)) {
+    const path = link.getAttribute('href').slice(legacyGuideOrigin.length);
+    if (/^\/help(?:[/?#]|$)/.test(path)) link.setAttribute('href', publicGuideOrigin + path);
+  }
   // Saved drafts from before package management can still contain the old fixed date.
   const version = template.content.querySelector(`blockquote > p > a[href="${legacyTicketlinkArchive}"]`)
     ?.parentElement.previousElementSibling;

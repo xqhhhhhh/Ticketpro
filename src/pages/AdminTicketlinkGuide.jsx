@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Bold, Eye, ImagePlus, Italic, Link2, List, ListOrdered, LockKeyhole, Redo2, Undo2 } from 'lucide-react';
 import {
-  archiveLimit, draftImageIds, guideArchiveLinks, guideName, publishGuide, readDraftArchive, readDraftImage,
+  archiveLimit, draftImageIds, guideArchiveLinks, guideName, publicGuideUrl, publishGuide, readDraftArchive, readDraftImage,
   readGuideDraft, readGuideIndex, readGuideSeed, renderGuide, saveGuideDraft, serializeDraft,
   uploadGuideArchive, uploadGuideImage,
 } from '../guideEditor';
@@ -426,7 +426,7 @@ export default function AdminTicketlinkGuide() {
     <div className="tled">
       <header className="tled-top">
         <a href="/admin/orders">TicketPro 商家工作台</a>
-        <a href={active ? `/help/${active.slug}` : '/help'} target="_blank" rel="noreferrer">查看公开教程<ArrowUpRight size={15} /></a>
+        <a href={publicGuideUrl(active?.slug)} target="_blank" rel="noreferrer">查看公开教程<ArrowUpRight size={15} /></a>
       </header>
       {!session && <Login onLogin={login} />}
       {loading && <p className="tled-feedback" role="status">正在读取教程…</p>}

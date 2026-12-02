@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, BookOpen, Check, Star, Play, MessageCircle, ArrowRight, Image, ScanFace } from 'lucide-react';
 import { hasPricing } from '../data/pricing';
 import { products } from '../data/products';
-import { guideName } from '../guideEditor';
+import { guideName, publicGuideUrl } from '../guideEditor';
 
 function hexToRgba(hex, alpha) {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -65,7 +65,7 @@ export default function ProductDetail({ onAction }) {
                 <h1>{product.name}</h1>
                 <p className="detail-long-desc">{product.longDescription}</p>
                 {guideName(product.id) && (
-                  <Link to={`/help/${product.id}`} className="detail-guide-link">
+                  <Link to={publicGuideUrl(product.id)} className="detail-guide-link">
                     <BookOpen size={16} aria-hidden="true" />
                     查看使用教程
                     <ArrowRight size={15} aria-hidden="true" />

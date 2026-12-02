@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { guideName, guides, managedArchiveSelector, publicArchiveUrl, publicImageUrl,
+import { guideName, guides, managedArchiveSelector, publicArchiveUrl, publicGuideUrl, publicImageUrl,
   readGuideSeed, readPublishedGuide, renderGuide } from '../guideEditor';
 import './ticketlink-guide.css';
 
@@ -23,7 +23,7 @@ export function TicketlinkGuideLayout({ name, html, imageUrl, archiveHref, onArc
     <div className="tl-guide">
       <header className="tl-guide-header">
         <h1>{name}</h1>
-        {preview ? <span>草稿预览</span> : <Link to="/help">全部教程</Link>}
+        {preview ? <span>草稿预览</span> : <Link to={publicGuideUrl()}>全部教程</Link>}
       </header>
       <div className="tl-guide-layout">
         {guide.sections.length > 0 && <nav className="tl-guide-nav" aria-label="教程目录">
@@ -68,7 +68,7 @@ export function GuideDirectory() {
         <h2>插件教程</h2>
         <ul>
           {guides.map(guide => (
-            <li key={guide.slug}><Link to={`/help/${guide.slug}`}>{guide.name}<span aria-hidden="true">↗</span></Link></li>
+            <li key={guide.slug}><Link to={publicGuideUrl(guide.slug)}>{guide.name}<span aria-hidden="true">↗</span></Link></li>
           ))}
         </ul>
       </main>
@@ -100,7 +100,7 @@ function PublishedGuide({ slug, name }) {
     };
   }, [slug, name]);
 
-  if (failed) return <p className="tl-guide-loading" role="alert">暂时无法加载教程。<Link to="/help">返回教程目录</Link></p>;
+  if (failed) return <p className="tl-guide-loading" role="alert">暂时无法加载教程。<Link to={publicGuideUrl()}>返回教程目录</Link></p>;
   if (html === null) return <p className="tl-guide-loading" role="status">正在加载教程…</p>;
   return <TicketlinkGuideLayout name={name} html={html} imageUrl={id => publicImageUrl(slug, id)}
     archiveHref={id => publicArchiveUrl(slug, id)} />;
@@ -111,5 +111,5 @@ export default function TicketlinkGuide() {
   const name = guideName(slug);
   return name
     ? <PublishedGuide key={slug} slug={slug} name={name} />
-    : <p className="tl-guide-loading" role="alert">未找到该教程。<Link to="/help">返回教程目录</Link></p>;
+    : <p className="tl-guide-loading" role="alert">未找到该教程。<Link to={publicGuideUrl()}>返回教程目录</Link></p>;
 }
