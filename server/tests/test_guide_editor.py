@@ -28,6 +28,21 @@ def test_guide_video_preserves_the_media_id_without_external_sources():
     assert not GuideFragment(invalid).has_content
 
 
+def test_guide_editor_accepts_static_jpeg_uploads(tmp_path):
+    settings = Settings(db=str(tmp_path / 'guide.sqlite3'), admin_key='test-guide-admin', tutorials='')
+    client = TestClient(create_app(settings))
+    photo = BytesIO()
+    Image.new('RGB', (12, 8), 'blue').save(photo, format='JPEG')
+
+    upload = client.post(ADMIN + '/images', content=photo.getvalue(), headers=AUTH)
+    assert upload.status_code == 200
+    preview = client.get(ADMIN + '/images/' + upload.json()['id'], headers=AUTH)
+    assert preview.status_code == 200
+    assert preview.headers['content-type'] == 'image/webp'
+    with Image.open(BytesIO(preview.content)) as image:
+        assert image.size == (12, 8)
+
+
 def test_ticketlink_draft_image_and_publication_lifecycle(tmp_path):
     settings = Settings(db=str(tmp_path / 'guide.sqlite3'), admin_key='test-guide-admin',
                         dashboard_key='test-order-dashboard', tutorials='')

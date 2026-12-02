@@ -155,7 +155,7 @@ async def read_document(request, model, limit):
 def encode_image(data):
     try:
         with Image.open(BytesIO(data), formats=('PNG', 'JPEG', 'WEBP')) as image:
-            if image.width * image.height > 25_000_000 or image.is_animated:
+            if image.width * image.height > 25_000_000 or getattr(image, 'is_animated', False):
                 raise ShopError('guide_invalid_image', 422)
             image = ImageOps.exif_transpose(image)
             image.thumbnail((2400, 2400))
