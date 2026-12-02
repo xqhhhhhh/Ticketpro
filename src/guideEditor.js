@@ -109,13 +109,13 @@ function getSections(template) {
 function annotateGuideResources(content) {
   for (const link of content.querySelectorAll('a[href], ' + managedArchiveSelector)) {
     const archive = (link.getAttribute('href') || '').match(archiveUrl);
-    const managedDate = link.dataset.guideArchive && link.dataset.guideArchiveDate;
-    const value = managedDate || (archive && archiveDates[archive[1]]);
+    const recordedDate = (link.dataset.guideArchive || archive) && link.dataset.guideArchiveDate;
+    const value = recordedDate || (archive && archiveDates[archive[1]]);
     if (!value) continue;
     const date = document.createElement('time');
     date.dateTime = value;
     date.textContent = value;
-    link.after(managedDate ? '（压缩包日期 ' : '（包内文件日期 ', date, '）');
+    link.after(recordedDate ? '（压缩包日期 ' : '（包内文件日期 ', date, '）');
   }
 }
 
